@@ -15,7 +15,7 @@ Two kinds of assertion:
 """
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Iterator, Protocol, assert_type
+from typing import TYPE_CHECKING, Generator, Protocol, assert_type
 
 import btreeny as bt
 
@@ -52,7 +52,7 @@ def wants_b_unannotated(node_id: bt.IdType):
 @bt.action
 def wants_b_annotated(
     node_id: bt.IdType,
-) -> Iterator[bt.TreeTickFunction[BBb]]:
+) -> Generator[bt.TreeTickFunction[BBb], None, None]:
     def tick(blackboard: BBb) -> bt.TreeStatus:
         return bt.SUCCESS
 

@@ -9,7 +9,6 @@ from typing import (
     Concatenate,
     Generator,
     Iterable,
-    Iterator,
     Literal,
     ParamSpec,
     ContextManager,
@@ -126,21 +125,25 @@ def _check_distinct(nodes: tuple[object, ...], parent: str) -> None:
 
 
 def action(
-    func: Callable[Concatenate[IdType, P], Iterator[TreeTickFunction[BlackboardType]]],
+    func: Callable[
+        Concatenate[IdType, P], Generator[TreeTickFunction[BlackboardType], None, None]
+    ],
     name: str | None = None,
 ) -> Callable[P, TreeNode[BlackboardType]]:
     self_name = name if name is not None else get_name(func)
 
     f = contextlib.contextmanager(func)
 
-    @functools.wraps(f)
-    def inner(*args: P.args, **kwargs: P.kwargs):
+    @functools.wraps(func)
+    def inner(
+        *args: P.args, **kwargs: P.kwargs
+    ) -> Generator[TreeTickFunction[BlackboardType], None, None]:
         # Each invocation of the action function gets a new ID
         with _manage_call_stack(None, self_name) as managed_node_id:
             with f(managed_node_id, *args, **kwargs) as action:
 
                 @functools.wraps(action)
-                def action_func(blackboard: BlackboardType):
+                def action_func(blackboard: BlackboardType) -> TreeStatus:
                     result = action(blackboard)
                     _tree_status = _ctx.tree_status.get() or {}
                     _tree_status[managed_node_id] = result
@@ -208,7 +211,7 @@ def _with_stack_reset(f: TreeNode[BlackboardType]):
 @action
 def sequential(
     node_id: IdType, *children: TreeNode[BlackboardType]
-) -> Iterator[TreeTickFunction[BlackboardType]]:
+) -> Generator[TreeTickFunction[BlackboardType], None, None]:
     _check_distinct(children, "sequential")
 
     def gen() -> Generator[TreeStatus, BlackboardType, None]:
@@ -243,7 +246,7 @@ def sequential(
 @action
 def fallback(
     node_id: IdType, *children: TreeNode[BlackboardType]
-) -> Iterator[TreeTickFunction[BlackboardType]]:
+) -> Generator[TreeTickFunction[BlackboardType], None, None]:
     _check_distinct(children, "fallback")
 
     def gen() -> Generator[TreeStatus, BlackboardType, None]:
@@ -281,7 +284,7 @@ def repeat(
     action_factory: Callable[[], TreeNode[BlackboardType]],
     continue_if: Literal[TreeStatus.SUCCESS, TreeStatus.FAILURE],
     count: int | None = None,
-) -> Iterator[TreeTickFunction[BlackboardType]]:
+) -> Generator[TreeTickFunction[BlackboardType], None, None]:
     """Repeat an action while it returns a specific value (success or failure).
 
     Parameters
@@ -374,7 +377,7 @@ def remap(
     node_id: IdType,
     child: TreeNode[BlackboardType],
     mapping: dict[TreeStatus, TreeStatus],
-) -> Iterator[TreeTickFunction[BlackboardType]]:
+) -> Generator[TreeTickFunction[BlackboardType], None, None]:
     with child as action:
 
         def inner(blackboard: BlackboardType) -> TreeStatus:
@@ -391,7 +394,7 @@ def swap(
     *,
     from_: TreeStatus,
     to: TreeStatus,
-) -> Iterator[TreeTickFunction[BlackboardType]]:
+) -> Generator[TreeTickFunction[BlackboardType], None, None]:
     if from_ == to:
         raise ValueError(f"Cannot swap {from_} with itself")
     with remap(child, {from_: to, to: from_}) as action:
@@ -404,7 +407,7 @@ def always_return(
     child: TreeNode[BlackboardType],
     *,
     always_return: TreeStatus,
-) -> Iterator[TreeTickFunction[BlackboardType]]:
+) -> Generator[TreeTickFunction[BlackboardType], None, None]:
     with child as action:
 
         def inner(blackboard: BlackboardType) -> TreeStatus:
@@ -422,7 +425,7 @@ def keyed(
     node_id: IdType,
     key_fn: Callable[[BlackboardType], KeyType],
     value_fn: Callable[[KeyType], TreeNode[BlackboardType]],
-) -> Iterator[TreeTickFunction[BlackboardType]]:
+) -> Generator[TreeTickFunction[BlackboardType], None, None]:
     """The most general, and most easy to mis-use action that BTreeny provides.
 
     This action allows you to dynamically create and return "action keys" from a
@@ -491,7 +494,7 @@ def switch(
     check: Callable[[BlackboardType], bool],
     primary: TreeNode[BlackboardType],
     secondary: TreeNode[BlackboardType],
-) -> Iterator[TreeTickFunction[BlackboardType]]:
+) -> Generator[TreeTickFunction[BlackboardType], None, None]:
     """Run a check on each tick, as soon as the check returns ``False`` move from a "primary"
     mode to an "secondary" mode.
 
@@ -568,7 +571,7 @@ def parallel(
     result_evaluation_function: Callable[
         [list[TreeStatus]], TreeStatus
     ] = any_running_is_running_allow_max_failures_failures,
-) -> Iterator[TreeTickFunction[BlackboardType]]:
+) -> Generator[TreeTickFunction[BlackboardType], None, None]:
     """Evaluate multiple nodes in parallel.
 
     The result type is determined by the provided `result_evaluation_function`, which defaults
