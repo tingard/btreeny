@@ -4,7 +4,7 @@ from ._tree_status import TreeStatus
 
 IdType = bytes
 
-id_map = contextvars.ContextVar[dict[IdType, str] | None]("call_stack", default=None)
+id_map = contextvars.ContextVar[dict[IdType, str] | None]("id_map", default=None)
 call_stack = contextvars.ContextVar[IdType | None]("call_stack", default=None)
 tree_graph = contextvars.ContextVar[dict[IdType | None, list[IdType]] | None](
     "tree_graph", default=None
